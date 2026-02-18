@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sistema de Excedentes - Haras</title>
+
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&display=swap');
+    body { font-family: 'Inter', sans-serif; background-color: #f1f5f9; }
+    input::-webkit-outer-spin-button, input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+    .input-number { width: 95px; text-align: center; border: 1px solid #cbd5e1; border-radius: 8px; padding: 10px; transition: all 0.2s; font-weight: 700; font-size: 1.1rem; }
+    .input-number:focus { border-color: #f59e0b; outline: none; box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.2); }
+    .excedeu { background-color: #fef2f2; border-color: #fca5a5; color: #b91c1c; }
+  </style>
+</head>
+
+<body class="p-4 md:p-8">
+  <div class="max-w-6xl mx-auto">
+
+    <!-- Dashboard de Resumo -->
+    <div class="bg-slate-900 rounded-3xl shadow-2xl overflow-hidden mb-8">
+      <div class="p-6 md:p-10 flex flex-col md:flex-row justify-between items-center gap-8">
+        <div>
+          <h1 class="text-3xl font-extrabold text-white tracking-tight">Haras: Controlo de Excedentes</h1>
+          <div class="flex flex-wrap gap-4 mt-4 text-slate-400 text-sm">
+            <span class="flex items-center gap-1 bg-slate-800 px-3 py-1 rounded-full">
+              <b class="text-amber-400">Maravalha:</b> Limite 8/mês (R$45)
+            </span>
+            <span class="flex items-center gap-1 bg-slate-800 px-3 py-1 rounded-full">
+              <b class="text-emerald-400">Feno:</b> Limite 6kg/dia (R$1,50)
+            </span>
+            <span class="flex items-center gap-1 bg-slate-800 px-3 py-1 rounded-full">
+              <b class="text-blue-400">Ração:</b> Limite 3kg/dia (R$3,50)
+            </span>
+          </div>
+        </div>
+
+        <div class="bg-slate-800 p-6 rounded-2xl border border-slate-700 text-center md:text-right min-w-[280px]">
+          <span class="text-xs uppercase tracking-widest text-emerald-500 font-black">Total Geral Extra (Mês)</span>
+          <div class="text-5xl font-black text-white mt-1">
+            R$ <span id="total-geral">0,00</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Adicionar Novo Animal -->
+    <div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-200 mb-8 flex gap-3">
+      <input
+        type="text"
+        id="nome-animal"
+        placeholder="Nome do cavalo..."
+        class="flex-1 p-4 border-2 border-slate-100 rounded-xl outline-none focus:border-amber-400 transition-all text-lg"
+      />
+      <button
+        onclick="adicionarAnimal()"
+        class="bg-amber-500 hover:bg-amber-600 text-white font-black px-10 rounded-xl transition-all shadow-lg shadow-amber-200 uppercase tracking-wider"
+      >
+        Adicionar
+      </button>
+    </div>
+
+    <!-- Tabela -->
+    <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+      <div class="overflow-x-auto">
+        <table class="w-full text-left border-collapse">
+          <thead>
+            <tr class="bg-slate-50 text-slate-500 uppercase text-[11px] font-black tracking-widest">
+              <th class="p-6 border-b">Animal</th>
+              <th class="p-6 border-b text-center">Maravalha <br><span class="text-[9px] lowercase opacity-60">(sacos/mês)</span></th>
+              <th class="p-6 border-b text-center">Feno <br><span class="text-[9px] lowercase opacity-60">(kg/dia)</span></th>
+              <th class="p-6 border-b text-center">Ração <br><span class="text-[9px] lowercase opacity-60">(kg/dia)</span></th>
+              <th class="p-6 border-b text-right">Custo Extra (Mês)</th>
+              <th class="p-6 border-b text-center"></th>
+            </tr>
+          </thead>
+
+          <tbody id="lista-animais" class="divide-y divide-slate-100">
+            <!-- Gerado via JS -->
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="mt-8 flex justify-center">
+      <button onclick="resetarTudo()" class="text-slate-400 hover:text-red-500 text-xs font-bold uppercase tracking-widest transition-colors">
+        Limpar toda a lista de cavalos
+      </button>
+    </div>
+
+  </div>
+
+  <script>
+    const REGRAS = {
+      maravalha: { limiteMensal: 8, preco: 45.00 },
+      feno: { limiteDiario: 6, preco: 1.50 },
+      racao: { limiteDiario: 3, preco: 3.50 },
+      diasNoMes: 31
+    };
+
+    let animais = JSON.parse(localStorage.getItem("haras_data_v3")) || [];
+
+    function salvarDados() {
+      localStorage.setItem("haras_data_v3", JSON.stringify(animais));
+    }
+
+    function adicionarAnimal() {
+      const input = document.getElementById("nome-animal");
+      const nome = input.value.trim();
+
+      if (!nome) return;
+
+      animais.push({
+        id: Date.now(),
+        nome: nome,
+        m: 0,
+        f: 0,
+        r: 0
+      });
+
+      input.value = "";
+      salvarERenderizar();
+    }
+
+    function editarValor(id, campo, valor) {
+      const animal = animais.find(a => a.id === id);
+
+      if (animal) {
+        animal[campo] = parseFloat(valor) || 0;
+        salvarDados();
+        calcularTotais();
+      }
+    }
+
+    function calcularTotais() {
+      let totalGeral = 0;
+
+      animais.forEach(a => {
+        const excM = Math.max(0, a.m - REGRAS.maravalha.limiteMensal);
+        const custoM = excM * REGRAS.maravalha.preco;
+
+        const extraFenoDiario = Math.max(0, a.f - REGRAS.feno.limiteDiario);
+        const custoF = extraFenoDiario * REGRAS.diasNoMes * REGRAS.feno.preco;
+
+        const extraRacaoDiario = Math.max(0, a.r - REGRAS.racao.limiteDiario);
+        const custoR = extraRacaoDiario * REGRAS.diasNoMes * REGRAS.racao.preco;
+
+        const custoIndividualTotal = custoM + custoF + custoR;
+        totalGeral += custoIndividualTotal;
+
+        const custoEl = document.getElementById(`custo-${a.id}`);
+        if (custoEl) {
+          custoEl.innerText = `R$ ${custoIndividualTotal.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}`;
+          custoEl.className = `p-6 text-right font-mono font-bold ${custoIndividualTotal > 0 ? "text-red-600" : "text-slate-300"}`;
+        }
+
+        const inputM = document.getElementById(`input-m-${a.id}`);
+        const inputF = document.getElementById(`input-f-${a.id}`);
+        const inputR = document.getElementById(`input-r-${a.id}`);
+
+        if (inputM) inputM.className = `input-number ${a.m > REGRAS.maravalha.limiteMensal ? "excedeu" : ""}`;
+        if (inputF) inputF.className = `input-number ${a.f > REGRAS.feno.limiteDiario ? "excedeu" : ""}`;
+        if (inputR) inputR.className = `input-number ${a.r > REGRAS.racao.limiteDiario ? "excedeu" : ""}`;
+      });
+
+      document.getElementById("total-geral").innerText =
+        totalGeral.toLocaleString("pt-BR", { minimumFractionDigits: 2 });
+    }
+
+    function removerAnimal(id) {
+      if (confirm("Remover este cavalo?")) {
+        animais = animais.filter(a => a.id !== id);
+        salvarERenderizar();
+      }
+    }
+
+    function resetarTudo() {
+      if (confirm("Apagar todos os cavalos?")) {
+        animais = [];
+        salvarERenderizar();
+      }
+    }
+
+    function salvarERenderizar() {
+      salvarDados();
+
+      const tbody = document.getElementById("lista-animais");
+      tbody.innerHTML = "";
+
+      animais
+        .sort((a, b) => a.nome.localeCompare(b.nome))
+        .forEach(a => {
+          const tr = document.createElement("tr");
+          tr.className = "bg-white hover:bg-slate-50 transition-colors";
+
+          tr.innerHTML = `
+            <td class="p-6 font-bold text-slate-800 text-lg">${a.nome}</td>
+
+            <td class="p-6 text-center">
+              <input type="number" id="input-m-${a.id}" value="${a.m || ""}" placeholder="0"
+                oninput="editarValor(${a.id}, 'm', this.value)" class="input-number">
+            </td>
+
+            <td class="p-6 text-center">
+              <input type="number" id="input-f-${a.id}" value="${a.f || ""}" placeholder="0"
+                oninput="editarValor(${a.id}, 'f', this.value)" class="input-number">
+            </td>
+
+            <td class="p-6 text-center">
+              <input type="number" id="input-r-${a.id}" value="${a.r || ""}" placeholder="0"
+                oninput="editarValor(${a.id}, 'r', this.value)" class="input-number">
+            </td>
+
+            <td id="custo-${a.id}" class="p-6 text-right font-mono font-bold text-slate-300">
+              R$ 0,00
+            </td>
+
+            <td class="p-6 text-center">
+              <button onclick="removerAnimal(${a.id})"
+                class="text-slate-300 hover:text-red-500 font-bold text-xl transition-colors">&times;</button>
+            </td>
+          `;
+
+          tbody.appendChild(tr);
+        });
+
+      calcularTotais();
+    }
+
+    document.getElementById("nome-animal").addEventListener("keypress", (e) => {
+      if (e.key === "Enter") adicionarAnimal();
+    });
+
+    window.onload = salvarERenderizar;
+  </script>
+</body>
+</html>
